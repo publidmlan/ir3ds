@@ -17,3 +17,6 @@
 # Capturas antiguas; se conserva solo la última.
 /gui-preview.png
 /gui-preview2.png
+
+# GitHub Actions no se sube: el token actual no tiene permiso workflow.
+/.github/
