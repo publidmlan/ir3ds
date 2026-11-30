@@ -1,0 +1,19 @@
+/target/
+*.pdb
+.DS_Store
+
+# Los ejecutables se publican en Releases, no se guardan en el repo.
+/entregables/windows/*.exe
+/entregables/linux/ir3ds
+/entregables/linux/ir3ds-cli
+/entregables/linux/*.tar.gz
+/entregables/raspberry-pi-64/ir3ds
+/entregables/raspberry-pi-64/ir3ds-cli
+/entregables/raspberry-pi-64/*.tar.gz
+/entregables/raspberry-pi-32/ir3ds
+/entregables/raspberry-pi-32/ir3ds-cli
+/entregables/raspberry-pi-32/*.tar.gz
+
+# Capturas antiguas; se conserva solo la última.
+/gui-preview.png
+/gui-preview2.png

@@ -1,0 +1,5 @@
+[target.x86_64-pc-windows-gnu]
+# `webbrowser` (dependencia de eframe) enlaza contra shlwapi.dll.
+# El toolchain GNU de Rust no incluye esa librería de importación; la guardamos
+# en `native-libs/` para que el enlazado funcione sin MinGW externo.
+rustflags = ["-L", "native=native-libs"]
