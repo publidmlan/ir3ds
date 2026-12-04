@@ -87,7 +87,11 @@ cargo run --release --bin ir3ds
 
 Sin argumentos: escribe la IP de la 3DS y pulsa **🟢 Conectar**. El título muestra
 **Por dmlan**. La barra superior tiene puerto, frecuencia (Hz), invertir Y, los
-selectores **Idioma** y **Mando**, **🔴 Desconectar** y **🔎 Buscar 3DS**. Debajo:
+selectores **Idioma** y **Mando**, **🔴 Desconectar** y **🔎 Buscar 3DS**.
+
+La ventana se ajusta al monitor al abrirse. En pantallas pequeñas, como un portátil
+de 13", activa un modo compacto con los mismos paneles en el mismo orden; si el
+contenido aún no cabe, aparece una barra de desplazamiento vertical. Debajo:
 
 - **Circle pad / C-stick**: arrastra el círculo con el ratón. El stick vuelve al centro al soltar (doble clic también lo centra).
 - **Botones**: mantén pulsado con el ratón el botón deseado (A, B, X, Y, L, R, ZL, ZR, START, SELECT, HOME, POWER). Debajo de cada nombre se indica qué botón del mando lo controla según la disposición elegida.

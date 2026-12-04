@@ -10,6 +10,8 @@ Versión **0.2.2**. Novedades:
   pantalla táctil.
 - **🔎 Buscar 3DS** ya no muestra toda la LAN: solo equipos con MAC de Nintendo.
 - Aviso **Recuerda activar Input Redirection en tu 3DS** siempre visible.
+- La ventana se ajusta a pantallas pequeñas (portátiles de 13") manteniendo la
+  misma distribución; si hace falta, se desplaza en vertical.
 
 Carpetas:
 

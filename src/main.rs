@@ -31,7 +31,11 @@ const AXIS_SCALE: f32 = AXIS_MAX as f32;
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
-        viewport: ViewportBuilder::default().with_inner_size([1160.0, 800.0]),
+        // Un tamaño inicial contenido; en `update` se ajusta al monitor para
+        // que quepa también en portátiles de 13".
+        viewport: ViewportBuilder::default()
+            .with_inner_size([1120.0, 720.0])
+            .with_min_inner_size([640.0, 460.0]),
         ..Default::default()
     };
     eframe::run_native(
@@ -79,6 +83,11 @@ struct Ir3dsApp {
 
     // Evita que al escribir la IP se activen botones del 3DS.
     text_focused: bool,
+
+    // Adaptación a pantallas pequeñas: la ventana se ajusta una vez al monitor
+    // y, si hay poco alto, se reducen los controles sin cambiar la distribución.
+    window_sized: bool,
+    compact: bool,
 }
 
 impl Ir3dsApp {
@@ -118,6 +127,8 @@ impl Ir3dsApp {
             touch_pos: (TOUCH_WIDTH / 2, TOUCH_HEIGHT / 2),
             dragging_touch: false,
             text_focused: false,
+            window_sized: false,
+            compact: false,
         }
     }
 
@@ -302,6 +313,22 @@ impl Ir3dsApp {
     fn current_frame(&self) -> InputFrame {
         self.state.snapshot(self.invert_y)
     }
+
+    /// Ajusta la ventana una sola vez al tamaño del monitor. Deja margen para
+    /// la barra de título y la barra de tareas, y nunca la hace más grande que
+    /// el tamaño cómodo de escritorio (1120×760).
+    fn fit_window(&mut self, ctx: &Context) {
+        if self.window_sized {
+            return;
+        }
+        let Some(monitor) = ctx.input(|input| input.viewport().monitor_size) else {
+            return;
+        };
+        let width = (monitor.x * 0.92).clamp(640.0, 1120.0);
+        let height = (monitor.y * 0.88).clamp(460.0, 760.0);
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(width, height)));
+        self.window_sized = true;
+    }
 }
 
 impl Drop for Ir3dsApp {
@@ -317,36 +344,70 @@ impl Drop for Ir3dsApp {
 impl App for Ir3dsApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.poll_scan();
+        self.fit_window(ctx);
+        let screen = ctx.screen_rect();
+        // El modo normal necesita unos 805 px de alto. Si la ventana no llega
+        // (el máximo autoajustado es 760), usamos el modo compacto; así no
+        // aparece scroll nada más abrir en un portátil de 13".
+        self.compact = screen.height() < 820.0 || screen.width() < 1050.0;
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(self.strings.title);
-                ui.label(self.strings.by);
-            });
-            ui.label(self.strings.intro);
-            ui.separator();
-
-            self.connection_ui(ui);
-            ui.separator();
-
-            let available = ui.available_width();
-            if available >= 700.0 {
-                ui.columns(2, |columns| {
-                    self.analog_panel(&mut columns[0], "Circle pad", false);
-                    self.analog_panel(&mut columns[0], "C-stick", true);
-                    self.touch_panel(&mut columns[0]);
-                    self.buttons_panel(&mut columns[1]);
-                    self.status_panel(&mut columns[1]);
-                });
-            } else {
-                self.analog_panel(ui, "Circle pad", false);
-                self.analog_panel(ui, "C-stick", true);
-                self.touch_panel(ui);
-                self.buttons_panel(ui);
-                self.status_panel(ui);
+            if self.compact {
+                // Misma distribución, pero con tipografía y controles algo más
+                // pequeños para que quepan en una pantalla de 13".
+                let style = ui.style_mut();
+                style.spacing.item_spacing = Vec2::new(5.0, 2.0);
+                style.spacing.button_padding = Vec2::new(5.0, 2.0);
+                style.spacing.interact_size = Vec2::new(40.0, 18.0);
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Heading, FontId::proportional(18.0));
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Body, FontId::proportional(12.5));
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Button, FontId::proportional(12.5));
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Small, FontId::proportional(10.5));
+                style
+                    .text_styles
+                    .insert(egui::TextStyle::Monospace, FontId::monospace(12.0));
             }
 
-            ui.separator();
-            self.help_ui(ui);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(self.strings.title);
+                        ui.label(self.strings.by);
+                    });
+                    ui.label(self.strings.intro);
+                    ui.separator();
+
+                    self.connection_ui(ui);
+                    ui.separator();
+
+                    let available = ui.available_width();
+                    if available >= 700.0 {
+                        ui.columns(2, |columns| {
+                            self.analog_panel(&mut columns[0], "Circle pad", false);
+                            self.analog_panel(&mut columns[0], "C-stick", true);
+                            self.touch_panel(&mut columns[0]);
+                            self.buttons_panel(&mut columns[1]);
+                            self.status_panel(&mut columns[1]);
+                        });
+                    } else {
+                        self.analog_panel(ui, "Circle pad", false);
+                        self.analog_panel(ui, "C-stick", true);
+                        self.touch_panel(ui);
+                        self.buttons_panel(ui);
+                        self.status_panel(ui);
+                    }
+
+                    ui.separator();
+                    self.help_ui(ui);
+                });
         });
 
         // El teclado se actualiza después del dibujado para saber si algún campo
@@ -372,7 +433,7 @@ impl App for Ir3dsApp {
 
 impl Ir3dsApp {
     fn connection_ui(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(self.strings.ip_label);
             let response = ui.add(
                 TextEdit::singleline(&mut self.ip)
@@ -410,7 +471,7 @@ impl Ir3dsApp {
             }
         });
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let search = if self.scanning {
                 self.strings.scanning
             } else {
@@ -447,7 +508,7 @@ impl Ir3dsApp {
         });
         ui.label(self.strings.global_keyboard_note);
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let mut chosen_lang = self.language;
             egui::ComboBox::from_label(self.strings.language)
                 .selected_text(chosen_lang.label())
@@ -486,7 +547,7 @@ impl Ir3dsApp {
         });
         ui.label(self.strings.layout_help);
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let (color, text) = if self.connected {
                 (Color32::from_rgb(45, 190, 90), self.strings.connected)
             } else {
@@ -521,141 +582,159 @@ impl Ir3dsApp {
     }
 
     fn analog_panel(&mut self, ui: &mut Ui, title: &str, right_stick: bool) {
-        ui.group(|ui| {
-            ui.strong(title);
-            let size = 150.0;
-            let (rect, response) =
-                ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
-            let center = rect.center();
-            let radius = size * 0.42;
-            let value = if right_stick {
-                &mut self.cstick
-            } else {
-                &mut self.circle
-            };
-            let (axis_x, axis_y) = if right_stick {
-                (Axis::CstickX, Axis::CstickY)
-            } else {
-                (Axis::CpadX, Axis::CpadY)
-            };
+        let margin = if self.compact { 2.0 } else { 6.0 };
+        egui::Frame::group(ui.style())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.strong(title);
+                let size = if self.compact { 96.0 } else { 150.0 };
+                let knob_radius = if self.compact { 8.0 } else { 12.0 };
+                let (rect, response) =
+                    ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
+                let center = rect.center();
+                let radius = size * 0.42;
+                let value = if right_stick {
+                    &mut self.cstick
+                } else {
+                    &mut self.circle
+                };
+                let (axis_x, axis_y) = if right_stick {
+                    (Axis::CstickX, Axis::CstickY)
+                } else {
+                    (Axis::CpadX, Axis::CpadY)
+                };
 
-            if response.dragged() {
-                if let Some(pos) = response.interact_pointer_pos() {
-                    let delta = (pos - center) / radius;
-                    let len = delta.length();
-                    *value = if len > 1.0 {
-                        (delta.x / len, delta.y / len)
-                    } else {
-                        (delta.x, delta.y)
-                    };
+                if response.dragged() {
+                    if let Some(pos) = response.interact_pointer_pos() {
+                        let delta = (pos - center) / radius;
+                        let len = delta.length();
+                        *value = if len > 1.0 {
+                            (delta.x / len, delta.y / len)
+                        } else {
+                            (delta.x, delta.y)
+                        };
+                    }
                 }
-            }
-            // Como un stick real, vuelve al centro al soltar el ratón.
-            if response.drag_stopped() || response.double_clicked() {
-                *value = (0.0, 0.0);
-            }
+                // Como un stick real, vuelve al centro al soltar el ratón.
+                if response.drag_stopped() || response.double_clicked() {
+                    *value = (0.0, 0.0);
+                }
 
-            self.state
-                .set_axis(Source::Gui, axis_x, (value.0 * AXIS_SCALE).round() as i16);
-            self.state
-                .set_axis(Source::Gui, axis_y, (value.1 * AXIS_SCALE).round() as i16);
+                self.state
+                    .set_axis(Source::Gui, axis_x, (value.0 * AXIS_SCALE).round() as i16);
+                self.state
+                    .set_axis(Source::Gui, axis_y, (value.1 * AXIS_SCALE).round() as i16);
 
-            // Mostramos lo que se está enviando de verdad: el mando tiene
-            // prioridad sobre el ratón, así el círculo se mueve también con él.
-            let shown = (
-                self.state.effective_axis(axis_x, self.invert_y) as f32 / AXIS_SCALE,
-                self.state.effective_axis(axis_y, self.invert_y) as f32 / AXIS_SCALE,
-            );
+                // Mostramos lo que se está enviando de verdad: el mando tiene
+                // prioridad sobre el ratón, así el círculo se mueve también con él.
+                let shown = (
+                    self.state.effective_axis(axis_x, self.invert_y) as f32 / AXIS_SCALE,
+                    self.state.effective_axis(axis_y, self.invert_y) as f32 / AXIS_SCALE,
+                );
 
-            let painter = ui.painter();
-            painter.circle_filled(center, radius, Color32::from_black_alpha(150));
-            painter.circle_stroke(
-                center,
-                radius,
-                Stroke::new(2.0_f32, Color32::from_gray(110)),
-            );
-            painter.line_segment(
-                [
-                    center - Vec2::new(radius, 0.0),
-                    center + Vec2::new(radius, 0.0),
-                ],
-                Stroke::new(1.0_f32, Color32::from_gray(70)),
-            );
-            painter.line_segment(
-                [
-                    center - Vec2::new(0.0, radius),
-                    center + Vec2::new(0.0, radius),
-                ],
-                Stroke::new(1.0_f32, Color32::from_gray(70)),
-            );
+                let painter = ui.painter();
+                painter.circle_filled(center, radius, Color32::from_black_alpha(150));
+                painter.circle_stroke(
+                    center,
+                    radius,
+                    Stroke::new(2.0_f32, Color32::from_gray(110)),
+                );
+                painter.line_segment(
+                    [
+                        center - Vec2::new(radius, 0.0),
+                        center + Vec2::new(radius, 0.0),
+                    ],
+                    Stroke::new(1.0_f32, Color32::from_gray(70)),
+                );
+                painter.line_segment(
+                    [
+                        center - Vec2::new(0.0, radius),
+                        center + Vec2::new(0.0, radius),
+                    ],
+                    Stroke::new(1.0_f32, Color32::from_gray(70)),
+                );
 
-            let knob = center + Vec2::new(shown.0 * radius, -shown.1 * radius);
-            painter.circle_filled(knob, 12.0, Color32::from_rgb(80, 170, 255));
-            painter.circle_stroke(knob, 12.0, Stroke::new(2.0_f32, Color32::WHITE));
-            ui.label(format!(
-                "X {:+.2} · Y {:+.2}{}",
-                shown.0, shown.1, self.strings.double_click_hint
-            ));
-        });
+                let knob = center + Vec2::new(shown.0 * radius, -shown.1 * radius);
+                painter.circle_filled(knob, knob_radius, Color32::from_rgb(80, 170, 255));
+                painter.circle_stroke(knob, knob_radius, Stroke::new(2.0_f32, Color32::WHITE));
+                ui.label(format!(
+                    "X {:+.2} · Y {:+.2}{}",
+                    shown.0, shown.1, self.strings.double_click_hint
+                ));
+            });
     }
 
     fn touch_panel(&mut self, ui: &mut Ui) {
-        ui.group(|ui| {
-            ui.strong(self.strings.touch_title);
-            let scale = 0.48;
-            let size = Vec2::new(TOUCH_WIDTH as f32 * scale, TOUCH_HEIGHT as f32 * scale);
-            let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-            let painter = ui.painter();
-            painter.rect_filled(rect, 4.0, Color32::from_rgb(28, 32, 40));
-            painter.rect_stroke(rect, 4.0, Stroke::new(2.0_f32, Color32::from_gray(100)));
+        let margin = if self.compact { 2.0 } else { 6.0 };
+        egui::Frame::group(ui.style())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.strong(self.strings.touch_title);
+                let scale = if self.compact { 0.32 } else { 0.48 };
+                let dot_radius = if self.compact { 5.0 } else { 7.0 };
+                let size = Vec2::new(TOUCH_WIDTH as f32 * scale, TOUCH_HEIGHT as f32 * scale);
+                let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+                let painter = ui.painter();
+                painter.rect_filled(rect, 4.0, Color32::from_rgb(28, 32, 40));
+                painter.rect_stroke(rect, 4.0, Stroke::new(2.0_f32, Color32::from_gray(100)));
 
-            let to_pos = |point: Pos2| -> (u16, u16) {
-                (
-                    ((point.x - rect.min.x) / scale).clamp(0.0, TOUCH_WIDTH as f32 - 1.0) as u16,
-                    ((point.y - rect.min.y) / scale).clamp(0.0, TOUCH_HEIGHT as f32 - 1.0) as u16,
-                )
-            };
-            if let Some(point) = response.interact_pointer_pos() {
-                self.touch_pos = to_pos(point);
-            }
-            // El ratón activa el toque solo mientras se mantiene pulsado. Si no
-            // se está arrastrando, no pisamos el estado: así el botón L3 del
-            // mando puede dejarlo activado o desactivado.
-            let dragging = response.is_pointer_button_down_on();
-            if dragging != self.dragging_touch {
-                self.state.set_touch(dragging);
-                self.dragging_touch = dragging;
-            }
-            self.state.set_touch_pos(self.touch_pos);
-            let touching = self.state.touch_active();
-
-            let dot = Pos2::new(
-                rect.min.x + self.touch_pos.0 as f32 * scale,
-                rect.min.y + self.touch_pos.1 as f32 * scale,
-            );
-            let color = if touching {
-                Color32::from_rgb(255, 90, 90)
-            } else {
-                Color32::from_rgb(90, 120, 150)
-            };
-            painter.circle_filled(dot, 7.0, color);
-            painter.circle_stroke(dot, 7.0, Stroke::new(2.0_f32, Color32::WHITE));
-            ui.label(format!(
-                "({:3},{:3}) · {}",
-                self.touch_pos.0,
-                self.touch_pos.1,
-                if touching {
-                    self.strings.contact_active
-                } else {
-                    self.strings.no_contact
+                let to_pos = |point: Pos2| -> (u16, u16) {
+                    (
+                        ((point.x - rect.min.x) / scale).clamp(0.0, TOUCH_WIDTH as f32 - 1.0)
+                            as u16,
+                        ((point.y - rect.min.y) / scale).clamp(0.0, TOUCH_HEIGHT as f32 - 1.0)
+                            as u16,
+                    )
+                };
+                if let Some(point) = response.interact_pointer_pos() {
+                    self.touch_pos = to_pos(point);
                 }
-            ));
-            ui.label(self.strings.l3_touch);
-        });
+                // El ratón activa el toque solo mientras se mantiene pulsado. Si no
+                // se está arrastrando, no pisamos el estado: así el botón L3 del
+                // mando puede dejarlo activado o desactivado.
+                let dragging = response.is_pointer_button_down_on();
+                if dragging != self.dragging_touch {
+                    self.state.set_touch(dragging);
+                    self.dragging_touch = dragging;
+                }
+                self.state.set_touch_pos(self.touch_pos);
+                let touching = self.state.touch_active();
+
+                let dot = Pos2::new(
+                    rect.min.x + self.touch_pos.0 as f32 * scale,
+                    rect.min.y + self.touch_pos.1 as f32 * scale,
+                );
+                let color = if touching {
+                    Color32::from_rgb(255, 90, 90)
+                } else {
+                    Color32::from_rgb(90, 120, 150)
+                };
+                painter.circle_filled(dot, dot_radius, color);
+                painter.circle_stroke(dot, dot_radius, Stroke::new(2.0_f32, Color32::WHITE));
+                ui.label(format!(
+                    "({:3},{:3}) · {}",
+                    self.touch_pos.0,
+                    self.touch_pos.1,
+                    if touching {
+                        self.strings.contact_active
+                    } else {
+                        self.strings.no_contact
+                    }
+                ));
+                ui.label(self.strings.l3_touch);
+            });
     }
 
     fn hold_button(&self, ui: &mut Ui, label: &str, gamepad: Option<&str>, button: VirtualButton) {
-        let size = Vec2::new(74.0, 52.0);
+        let size = if self.compact {
+            Vec2::new(58.0, 38.0)
+        } else {
+            Vec2::new(74.0, 52.0)
+        };
+        let label_font = if self.compact { 12.5 } else { 16.0 };
+        let gamepad_font = if self.compact { 8.5 } else { 10.0 };
+        let label_offset = if self.compact { 7.0 } else { 9.0 };
+        let gamepad_offset = if self.compact { 10.0 } else { 13.0 };
         let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let down = response.is_pointer_button_down_on();
         let enabled = self.state.button_mask() & button.bit() != 0;
@@ -668,18 +747,18 @@ impl Ir3dsApp {
         ui.painter()
             .rect_stroke(rect, 6.0, Stroke::new(1.5_f32, Color32::from_gray(150)));
         ui.painter().text(
-            rect.center() - Vec2::new(0.0, 9.0),
+            rect.center() - Vec2::new(0.0, label_offset),
             Align2::CENTER_CENTER,
             label,
-            FontId::proportional(16.0),
+            FontId::proportional(label_font),
             Color32::WHITE,
         );
         if let Some(gamepad) = gamepad {
             ui.painter().text(
-                rect.center() + Vec2::new(0.0, 13.0),
+                rect.center() + Vec2::new(0.0, gamepad_offset),
                 Align2::CENTER_CENTER,
                 gamepad,
-                FontId::proportional(10.0),
+                FontId::proportional(gamepad_font),
                 Color32::from_gray(220),
             );
         }
@@ -689,7 +768,8 @@ impl Ir3dsApp {
     /// Cruceta dibujada en forma de "+". Mantén pulsada una punta con el ratón;
     /// las esquinas pulsan dos direcciones a la vez (diagonales).
     fn dpad(&mut self, ui: &mut Ui) {
-        let size = 138.0;
+        let size = if self.compact { 92.0 } else { 138.0 };
+        let arrow_font = if self.compact { 16.0 } else { 22.0 };
         let cell = size / 3.0;
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
         let center = rect.center();
@@ -785,7 +865,7 @@ impl Ir3dsApp {
                 arm_center,
                 Align2::CENTER_CENTER,
                 arrow,
-                FontId::proportional(22.0),
+                FontId::proportional(arrow_font),
                 Color32::WHITE,
             );
         }
@@ -795,70 +875,76 @@ impl Ir3dsApp {
         let layout = self.layout;
         let lang = self.language;
         let gp = |button| gamepad::gamepad_name(button, layout, lang);
-        ui.group(|ui| {
-            ui.strong(self.strings.buttons_title);
-            ui.horizontal_wrapped(|ui| {
-                self.hold_button(ui, "A", gp(VirtualButton::A), VirtualButton::A);
-                self.hold_button(ui, "B", gp(VirtualButton::B), VirtualButton::B);
-                self.hold_button(ui, "X", gp(VirtualButton::X), VirtualButton::X);
-                self.hold_button(ui, "Y", gp(VirtualButton::Y), VirtualButton::Y);
-                self.hold_button(ui, "L", gp(VirtualButton::L), VirtualButton::L);
-                self.hold_button(ui, "R", gp(VirtualButton::R), VirtualButton::R);
-            });
-            ui.horizontal_wrapped(|ui| {
-                self.hold_button(ui, "ZL", gp(VirtualButton::ZL), VirtualButton::ZL);
-                self.hold_button(ui, "ZR", gp(VirtualButton::ZR), VirtualButton::ZR);
-                self.hold_button(ui, "START", gp(VirtualButton::Start), VirtualButton::Start);
-                self.hold_button(
-                    ui,
-                    "SELECT",
-                    gp(VirtualButton::Select),
-                    VirtualButton::Select,
-                );
-                self.hold_button(ui, "HOME", gp(VirtualButton::Home), VirtualButton::Home);
-                self.hold_button(ui, "POWER", gp(VirtualButton::Power), VirtualButton::Power);
-            });
-            ui.label(self.strings.home_note);
-            ui.horizontal(|ui| {
-                self.dpad(ui);
-                ui.vertical(|ui| {
-                    ui.label(self.strings.dpad_hint1);
-                    ui.label(self.strings.dpad_hint2);
-                    ui.label(self.strings.dpad_pad);
-                    ui.add_space(8.0);
+        let margin = if self.compact { 2.0 } else { 6.0 };
+        egui::Frame::group(ui.style())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.strong(self.strings.buttons_title);
+                ui.horizontal_wrapped(|ui| {
+                    self.hold_button(ui, "A", gp(VirtualButton::A), VirtualButton::A);
+                    self.hold_button(ui, "B", gp(VirtualButton::B), VirtualButton::B);
+                    self.hold_button(ui, "X", gp(VirtualButton::X), VirtualButton::X);
+                    self.hold_button(ui, "Y", gp(VirtualButton::Y), VirtualButton::Y);
+                    self.hold_button(ui, "L", gp(VirtualButton::L), VirtualButton::L);
+                    self.hold_button(ui, "R", gp(VirtualButton::R), VirtualButton::R);
+                });
+                ui.horizontal_wrapped(|ui| {
+                    self.hold_button(ui, "ZL", gp(VirtualButton::ZL), VirtualButton::ZL);
+                    self.hold_button(ui, "ZR", gp(VirtualButton::ZR), VirtualButton::ZR);
+                    self.hold_button(ui, "START", gp(VirtualButton::Start), VirtualButton::Start);
                     self.hold_button(
                         ui,
-                        self.strings.long_power,
-                        gp(VirtualButton::PowerLong),
-                        VirtualButton::PowerLong,
+                        "SELECT",
+                        gp(VirtualButton::Select),
+                        VirtualButton::Select,
                     );
-                    ui.label(self.strings.long_power_note);
+                    self.hold_button(ui, "HOME", gp(VirtualButton::Home), VirtualButton::Home);
+                    self.hold_button(ui, "POWER", gp(VirtualButton::Power), VirtualButton::Power);
+                });
+                ui.label(self.strings.home_note);
+                ui.horizontal(|ui| {
+                    self.dpad(ui);
+                    ui.vertical(|ui| {
+                        ui.label(self.strings.dpad_hint1);
+                        ui.label(self.strings.dpad_hint2);
+                        ui.label(self.strings.dpad_pad);
+                        ui.add_space(if self.compact { 4.0 } else { 8.0 });
+                        self.hold_button(
+                            ui,
+                            self.strings.long_power,
+                            gp(VirtualButton::PowerLong),
+                            VirtualButton::PowerLong,
+                        );
+                        ui.label(self.strings.long_power_note);
+                    });
                 });
             });
-        });
     }
 
     fn status_panel(&mut self, ui: &mut Ui) {
-        ui.group(|ui| {
-            ui.strong(self.strings.status_title);
-            let packet = self.current_frame().encode();
-            let hex: String = packet
-                .iter()
-                .map(|byte| format!("{byte:02X}"))
-                .collect::<Vec<_>>()
-                .join(" ");
-            ui.monospace(hex);
-            let frame = self.current_frame();
-            ui.label(format!(
-                "HID {:03X} · cpad {:04X} · cstick {:04X}",
-                frame.hid, frame.cpad.0, frame.cstick.0
-            ));
-            ui.label(format!(
-                "touch {:?} · ZL {} · ZR {} · HOME {} · POWER {}",
-                frame.touch, frame.zl, frame.zr, frame.home, frame.power
-            ));
-            ui.label(format!("{}{} bytes", self.strings.size, PACKET_SIZE));
-        });
+        let margin = if self.compact { 2.0 } else { 6.0 };
+        egui::Frame::group(ui.style())
+            .inner_margin(margin)
+            .show(ui, |ui| {
+                ui.strong(self.strings.status_title);
+                let packet = self.current_frame().encode();
+                let hex: String = packet
+                    .iter()
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                ui.monospace(hex);
+                let frame = self.current_frame();
+                ui.label(format!(
+                    "HID {:03X} · cpad {:04X} · cstick {:04X}",
+                    frame.hid, frame.cpad.0, frame.cstick.0
+                ));
+                ui.label(format!(
+                    "touch {:?} · ZL {} · ZR {} · HOME {} · POWER {}",
+                    frame.touch, frame.zl, frame.zr, frame.home, frame.power
+                ));
+                ui.label(format!("{}{} bytes", self.strings.size, PACKET_SIZE));
+            });
     }
 
     fn help_ui(&self, ui: &mut Ui) {

@@ -25,6 +25,10 @@ que ya esté abierta en la 3DS.
 
 No hace falta instalar Rust ni nada más en Windows.
 
+La ventana se ajusta al tamaño del monitor al abrirse. En portátiles de 13" o
+pantallas pequeñas se activa un modo compacto que mantiene la misma distribución;
+si el contenido no cabe, aparece una barra de desplazamiento vertical.
+
 ---
 
 ## 3. Conectar con la consola
