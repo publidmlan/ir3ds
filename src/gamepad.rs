@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use gilrs::ev::{Axis as GAxis, Button as GButton, EventType};
 use gilrs::{Event, Gilrs};
-use gilrs_core::IS_Y_AXIS_REVERSED;
 
 use crate::i18n::Language;
 use crate::input::{Axis, InputState, Source, VirtualButton, AXIS_MAX};
@@ -247,10 +246,10 @@ fn axis_value(value: f32) -> i16 {
 
 fn map_axis(axis: GAxis, raw: f32) -> Option<(Axis, i16)> {
     let value = axis_value(raw);
-    // gilrs ya invierte el Y en los backends donde el eje apunta hacia abajo
-    // (WGI, Linux, macOS). En XInput no lo hace: lo invertimos aquí para que
-    // "positivo" signifique siempre arriba, igual que en la GUI y en la 3DS.
-    let y = if IS_Y_AXIS_REVERSED { value } else { -value };
+    // gilrs ya entrega el eje Y con el mismo criterio en todos los backends
+    // (WGI niega el valor nativo y XInput usa el suyo). No hay que invertirlo
+    // otra vez: hacerlo dejaba el circle pad al revés solo en XInput.
+    let y = value;
     match axis {
         GAxis::LeftStickX => Some((Axis::CpadX, value)),
         GAxis::LeftStickY => Some((Axis::CpadY, y)),
@@ -407,6 +406,21 @@ mod tests {
                 Some(VirtualButton::Home)
             );
         }
+    }
+
+    #[test]
+    fn stick_y_keeps_the_value_sign() {
+        // Regresión v0.2.1: con XInput se invertía el eje Y una vez de más y el
+        // circle pad iba al revés. El valor del evento ya viene normalizado.
+        let (axis, up) = map_axis(GAxis::LeftStickY, 0.8).expect("eje Y");
+        assert_eq!(axis, Axis::CpadY);
+        assert!(up > 0, "empujar arriba debe dar un valor positivo");
+
+        let (_, down) = map_axis(GAxis::LeftStickY, -0.8).expect("eje Y");
+        assert!(down < 0, "empujar abajo debe dar un valor negativo");
+
+        let (_, cstick_up) = map_axis(GAxis::RightStickY, 0.8).expect("eje C");
+        assert!(cstick_up > 0, "el C-stick debe seguir la misma dirección");
     }
 
     #[test]

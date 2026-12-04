@@ -1,7 +1,9 @@
 # Programas ya compilados
 
-Versión **0.2.1**. Novedades:
+Versión **0.2.2**. Novedades:
 
+- Corregido el **eje Y del mando en Windows**: empujar hacia arriba ya mueve el
+  circle pad hacia arriba. Ya no hace falta marcar **Invertir Y**.
 - En Windows el mando usa **XInput**: funciona en la ventana y en el CLI, también
   cuando la ventana no tiene el foco.
 - **L3** (pulsar el stick izquierdo hacia dentro) activa o desactiva el toque en la
