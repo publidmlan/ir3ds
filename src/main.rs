@@ -3,10 +3,10 @@
 //! La ventana se dibuja con egui (vía eframe/glow). El envío UDP se hace en su
 //! propio hilo, como en el CLI, para no depender de la frecuencia de repintado.
 
-use std::net::UdpSocket;
+use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use eframe::egui::{
@@ -15,6 +15,7 @@ use eframe::egui::{
 };
 use eframe::App;
 
+use ir3ds::discovery;
 use ir3ds::egui_input;
 use ir3ds::gamepad::{self, Layout};
 use ir3ds::i18n::{Language, Strings};
@@ -24,7 +25,7 @@ use ir3ds::protocol::{InputFrame, PACKET_SIZE, PORT, TOUCH_HEIGHT, TOUCH_WIDTH};
 use ir3ds::sender::{self, Stats};
 
 const DEFAULT_IP: &str = "192.168.1.50";
-const DEFAULT_RATE: u32 = 250;
+const DEFAULT_RATE: u32 = 60;
 const AXIS_SCALE: f32 = AXIS_MAX as f32;
 
 fn main() -> eframe::Result<()> {
@@ -64,6 +65,12 @@ struct Ir3dsApp {
     error: Option<String>,
     stats: Stats,
 
+    // Buscador de 3DS en segundo plano.
+    scanning: bool,
+    scan_handle: Option<JoinHandle<Result<discovery::ScanResult, String>>>,
+    discovered: Vec<Ipv4Addr>,
+    notice: Option<String>,
+
     circle: (f32, f32),
     cstick: (f32, f32),
     touch_pos: (u16, u16),
@@ -102,6 +109,10 @@ impl Ir3dsApp {
             connected: false,
             error: None,
             stats: Stats::default(),
+            scanning: false,
+            scan_handle: None,
+            discovered: Vec::new(),
+            notice: None,
             circle: (0.0, 0.0),
             cstick: (0.0, 0.0),
             touch_pos: (TOUCH_WIDTH / 2, TOUCH_HEIGHT / 2),
@@ -112,6 +123,16 @@ impl Ir3dsApp {
 
     fn connect(&mut self) {
         let target = format!("{}:{}", self.ip.trim(), self.port);
+        // Antes de empezar a enviar, comprobamos que el destino responde.
+        if let Err(err) = discovery::check_target(&self.ip, self.port) {
+            self.error = Some(
+                self.strings
+                    .check_error
+                    .replace("{target}", &target)
+                    .replace("{err}", &err),
+            );
+            return;
+        }
         let socket = match UdpSocket::bind("0.0.0.0:0").and_then(|socket| {
             socket.connect(target.as_str())?;
             Ok(socket)
@@ -187,6 +208,65 @@ impl Ir3dsApp {
         self.strings = Strings::get(language);
     }
 
+    /// Lanza el rastreo en un hilo para no congelar la ventana.
+    fn start_scan(&mut self) {
+        if self.scanning {
+            return;
+        }
+        self.scanning = true;
+        self.discovered.clear();
+        self.notice = Some(self.strings.scanning.to_string());
+        let port = self.port;
+        self.scan_handle = Some(thread::spawn(move || discovery::scan(port)));
+    }
+
+    /// Recoge el resultado del rastreo cuando el hilo termina.
+    fn poll_scan(&mut self) {
+        let finished = self
+            .scan_handle
+            .as_ref()
+            .map(|handle| handle.is_finished())
+            .unwrap_or(false);
+        if !finished {
+            return;
+        }
+        let handle = match self.scan_handle.take() {
+            Some(handle) => handle,
+            None => return,
+        };
+        self.scanning = false;
+        let result = match handle.join() {
+            Ok(result) => result,
+            Err(_) => {
+                self.notice = Some(
+                    self.strings
+                        .scan_error
+                        .replace("{err}", "hilo interrumpido"),
+                );
+                return;
+            }
+        };
+        match result {
+            Ok(scan) if scan.candidates.is_empty() => {
+                self.notice = Some(self.strings.scan_none.to_string());
+            }
+            Ok(scan) => {
+                let ips: Vec<Ipv4Addr> = scan
+                    .candidates
+                    .iter()
+                    .map(|candidate| candidate.ip)
+                    .collect();
+                let count = ips.len();
+                self.ip = ips[0].to_string();
+                self.discovered = ips;
+                self.notice = Some(self.strings.scan_found.replace("{n}", &count.to_string()));
+            }
+            Err(err) => {
+                self.notice = Some(self.strings.scan_error.replace("{err}", &err));
+            }
+        }
+    }
+
     /// Activa o desactiva el teclado global sin reiniciar el programa. El hilo
     /// de escucha se crea solo la primera vez que se enciende la casilla.
     fn set_global_keyboard(&mut self, enabled: bool) {
@@ -236,6 +316,7 @@ impl Drop for Ir3dsApp {
 
 impl App for Ir3dsApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.poll_scan();
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading(self.strings.title);
@@ -328,6 +409,34 @@ impl Ir3dsApp {
                 self.connect();
             }
         });
+
+        ui.horizontal(|ui| {
+            let search = if self.scanning {
+                self.strings.scanning
+            } else {
+                self.strings.search
+            };
+            if ui.button(search).clicked() && !self.scanning {
+                self.start_scan();
+            }
+            ui.colored_label(Color32::from_rgb(210, 150, 40), self.strings.ir_reminder);
+        });
+        if let Some(notice) = &self.notice {
+            ui.label(notice);
+        }
+        if !self.discovered.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label(self.strings.found_ips);
+                egui::ComboBox::from_id_salt("discovered-ips")
+                    .selected_text(self.ip.as_str())
+                    .show_ui(ui, |ui| {
+                        for ip in &self.discovered {
+                            let text = ip.to_string();
+                            ui.selectable_value(&mut self.ip, text.clone(), text);
+                        }
+                    });
+            });
+        }
 
         ui.horizontal(|ui| {
             let mut global = self.global_keyboard;
@@ -509,15 +618,22 @@ impl Ir3dsApp {
             if let Some(point) = response.interact_pointer_pos() {
                 self.touch_pos = to_pos(point);
             }
-            self.dragging_touch = response.is_pointer_button_down_on();
+            // El ratón activa el toque solo mientras se mantiene pulsado. Si no
+            // se está arrastrando, no pisamos el estado: así el botón L3 del
+            // mando puede dejarlo activado o desactivado.
+            let dragging = response.is_pointer_button_down_on();
+            if dragging != self.dragging_touch {
+                self.state.set_touch(dragging);
+                self.dragging_touch = dragging;
+            }
             self.state.set_touch_pos(self.touch_pos);
-            self.state.set_touch(self.dragging_touch);
+            let touching = self.state.touch_active();
 
             let dot = Pos2::new(
                 rect.min.x + self.touch_pos.0 as f32 * scale,
                 rect.min.y + self.touch_pos.1 as f32 * scale,
             );
-            let color = if self.dragging_touch {
+            let color = if touching {
                 Color32::from_rgb(255, 90, 90)
             } else {
                 Color32::from_rgb(90, 120, 150)
@@ -528,7 +644,7 @@ impl Ir3dsApp {
                 "({:3},{:3}) · {}",
                 self.touch_pos.0,
                 self.touch_pos.1,
-                if self.dragging_touch {
+                if touching {
                     self.strings.contact_active
                 } else {
                     self.strings.no_contact

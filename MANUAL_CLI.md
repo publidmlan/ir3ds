@@ -43,7 +43,7 @@ Si no pones la IP, el programa avisa y se cierra (salvo que uses `--dump-map`).
 |--------|----------------|-------------|
 | `-i, --ip <IP>` | IP o nombre de la 3DS. Obligatorio para enviar. | — |
 | `-p, --port <PORT>` | Puerto UDP de la consola. | `4950` |
-| `-r, --rate <HZ>` | Paquetes por segundo. De `1` a `1000`. | `250` |
+| `-r, --rate <HZ>` | Paquetes por segundo. De `1` a `1000`. | `60` |
 | `--no-keyboard` | No usar el teclado. | Teclado activo |
 | `--no-gamepad` | No usar el mando. | Mando activo |
 | `--touch-x <X>` | Posición X del punto táctil fijo. | `160` |
@@ -126,7 +126,7 @@ Se detecta automáticamente. Elige la disposición con `--layout`:
 | HOME | Guide | Home | Home |
 | Circle pad | Stick izquierdo | Stick izquierdo | Stick izquierdo |
 | C-stick | Stick derecho | Stick derecho | Stick derecho |
-| Tactil on/off | L3 | L3 | L3 |
+| Toque on/off | L3 | L3 | L3 |
 | POWER largo | R3 | R3 | R3 |
 
 Si tu mando GameSir no envía el botón Guide/Xbox, usa **C**, **Z** o
@@ -138,6 +138,10 @@ Si tu mando GameSir no envía el botón Guide/Xbox, usa **C**, **Z** o
 
 En el CLI el punto táctil es fijo. Se pone con `--touch-x` y `--touch-y`
 (el centro es `160,120`). Se activa y desactiva con **Espacio** o con **L3**.
+
+**L3** significa pulsar el stick izquierdo hacia dentro, como un botón; no hace falta
+moverlo. La línea de estado muestra `touch(x,y)` cuando el toque está activo o
+`touch:--` cuando está apagado.
 
 ---
 
@@ -157,6 +161,7 @@ En el CLI el punto táctil es fijo. Se pone con `--touch-x` y `--touch-y`
 | Dice que falta la IP | Añade `--ip 192.168.1.50`. |
 | No llega nada a la 3DS | Comprueba la IP, el puerto y que InputRedirection esté activo. |
 | El teclado no responde | En macOS da permiso de Accesibilidad. En Linux/Wayland usa `--no-keyboard` y un mando. |
+| El mando no responde | Comprueba que Windows lo vea en **Configuración → Bluetooth y dispositivos**. En Windows se usa XInput: enciende y empareja el mando, y si es 8BitDo/Switch Pro ponlo en modo XInput. |
 | Los sticks van al revés | Añade `--invert-y`. |
 | HOME no funciona | Usa `C`, `Z` o `Select + Start`. |
 | Quieres ver la tabla sin conectar | `ir3ds-cli --dump-map`. |

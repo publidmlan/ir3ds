@@ -35,11 +35,29 @@ Arriba de la ventana verás:
 |-------|-----------|
 | **IP de la 3DS** | La IP de la consola, por ejemplo `192.168.1.50`. |
 | **Puerto** | `4950` (el que usa Luma por defecto). |
-| **Hz** | Veces por segundo que se envían datos. `250` va bien. Más alto = más respuesta, más red. |
+| **Hz** | Veces por segundo que se envían datos. Por defecto `60`. Más alto = más respuesta, más red. |
 | **Invertir Y** | Marca esto si los sticks van al revés de arriba/abajo. |
 
-Pulsa **🟢 Conectar**. El texto cambia a **Conectado** y empiezan a subir los contadores
-de paquetes.
+Pulsa **🟢 Conectar**. Antes de enviar nada, el programa comprueba la IP y el puerto:
+
+- Si el puerto está cerrado o el equipo no está en la red, avisa y no conecta.
+- Si el equipo no contesta (lo normal, porque Luma no responde), empieza a enviar.
+- Si todo va bien, el texto cambia a **Conectado** y suben los contadores de paquetes.
+
+### Buscar la 3DS automáticamente
+
+Pulsa **🔎 Buscar 3DS**. El programa rastrea tu red local buscando el puerto indicado
+(por defecto `4950`) y pone la IP encontrada en el campo. Si hay varias, aparece
+**IPs encontradas** para elegir la correcta.
+
+La búsqueda no lista toda la LAN: descarta los equipos que rechazan el puerto y exige
+que la MAC sea de **Nintendo**. Luma no contesta a los paquetes UDP, así que no existe
+una forma de confirmar el puerto al 100 %; esta comprobación evita los falsos positivos
+de móviles, PCs y routers. Si tu 3DS no aparece, comprueba que está encendida, en la
+misma red y con Input Redirection activo.
+
+Junto al botón siempre está el aviso **Recuerda activar Input Redirection en tu 3DS**.
+Sin ese servicio activo en la consola no funcionará ninguna búsqueda ni conexión.
 
 Pulsa **🔴 Desconectar** cuando termines. El programa suelta todos los botones y envía
 un paquete neutro para que la 3DS no se quede “pegada”.
@@ -127,8 +145,13 @@ El mando se detecta solo: conéctalo y pulsa cualquier botón.
 | HOME | Guide | Home | Home |
 | Circle pad | Stick izquierdo | Stick izquierdo | Stick izquierdo |
 | C-stick | Stick derecho | Stick derecho | Stick derecho |
-| Tactil on/off | L3 | L3 | L3 |
+| Toque on/off | L3 | L3 | L3 |
 | POWER largo | R3 | R3 | R3 |
+
+**L3** es pulsar el stick izquierdo hacia dentro (no moverlo). Activa o desactiva el
+toque en la pantalla táctil. En la GUI, el ratón también activa el toque mientras
+mantienes pulsado sobre el rectángulo; al soltarlo se apaga, salvo que lo vuelvas a
+encender con L3.
 
 ### Si el botón HOME no responde
 
@@ -159,9 +182,10 @@ y del mando elegido.
 
 | Síntoma | Solución |
 |---------|----------|
-| No conecta | Revisa la IP, que la 3DS y el PC estén en la misma red y que InputRedirection esté iniciado. |
+| No conecta | Revisa la IP, que la 3DS y el PC estén en la misma red y que InputRedirection esté iniciado. Prueba **🔎 Buscar 3DS**. |
 | La consola no se mueve | Comprueba que diga **Conectado** y que los contadores de paquetes suban. |
 | Los sticks van al revés | Marca **Invertir Y**. |
 | HOME no funciona | Usa **C**, **Z** o **Select + Start**. |
 | El teclado no funciona sin foco | Marca **Teclado global (sin foco)** y comprueba que diga **ACTIVO**. En Wayland/macOS puede estar limitado. |
+| El mando no responde | Comprueba que Windows lo vea en **Configuración → Bluetooth y dispositivos**. En Windows se usa XInput: enciende y empareja el mando, y si es 8BitDo/Switch Pro ponlo en modo XInput. |
 | El ratón no funciona | Tienes que clicar dentro de la ventana de ir3ds. |

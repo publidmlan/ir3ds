@@ -1,5 +1,14 @@
 # Programas ya compilados
 
+Versión **0.2.1**. Novedades:
+
+- En Windows el mando usa **XInput**: funciona en la ventana y en el CLI, también
+  cuando la ventana no tiene el foco.
+- **L3** (pulsar el stick izquierdo hacia dentro) activa o desactiva el toque en la
+  pantalla táctil.
+- **🔎 Buscar 3DS** ya no muestra toda la LAN: solo equipos con MAC de Nintendo.
+- Aviso **Recuerda activar Input Redirection en tu 3DS** siempre visible.
+
 Carpetas:
 
 - `windows/ir3ds.exe` → la ventana (GUI). Doble clic.

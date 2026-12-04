@@ -88,8 +88,9 @@ Si no hay movimiento ni ZL/ZR, se envía directamente `0x80800081`.
 ## Consideraciones de latencia
 
 - Luma hace `socPoll(..., 10 ms)` y lee **un** datagrama por iteración. Enviar a
-  250 Hz (4 ms) deja varios paquetes en la cola y el más reciente es el que se
-  aplica; reducir la tasa a 125 Hz apenas cambia la latencia percibida.
+  más de 100 Hz (por debajo de 10 ms) deja varios paquetes en la cola y el más
+  reciente es el que se aplica; por defecto se envían **60 Hz**, suficiente para
+  notar el movimiento sin cargar la red.
 - El socket UDP se usa en modo *connected* (`connect()`): evita resolver la IP
   en cada envío y permite `send()` en lugar de `send_to()`.
 - El estado de entrada se guarda en atómicos (`Relaxed`), sin mutex en la ruta

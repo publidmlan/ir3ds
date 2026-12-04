@@ -155,6 +155,7 @@ pub fn mapping_text(layout: Layout, lang: Language) -> String {
          3DS HOME ....... {} ({})\n\
          {} .. {}\n\
          {} ........ {}\n\
+         {} .......... {}\n\
          {} ..... {}\n\
          {} ........ {}",
         pad,
@@ -173,6 +174,8 @@ pub fn mapping_text(layout: Layout, lang: Language) -> String {
         txt(lang, "C/Z o Select+Start", "C/Z or Select+Start"),
         txt(lang, "POWER (largo)", "POWER (long)"),
         name(VirtualButton::PowerLong),
+        txt(lang, "Toque", "Touch"),
+        txt(lang, "L3 (pulsar stick izq.)", "L3 (press left stick)"),
         txt(lang, "Cruceta", "D-pad"),
         name(VirtualButton::Right),
         txt(lang, "Circle pad", "Circle pad"),

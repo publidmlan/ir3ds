@@ -1,6 +1,6 @@
 [package]
 name = "ir3ds"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Cliente multiplataforma de Input Redirection para 3DS/Luma3DS (GUI y CLI)"
 license = "MIT OR Apache-2.0"
@@ -21,9 +21,18 @@ path = "src/bin/ir3ds-cli.rs"
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 ctrlc = "=3.2.5"
 eframe = { version = "0.29.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
+rdev = "0.5"
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
 gilrs = "0.10"
 gilrs-core = "0.5.11"
-rdev = "0.5"
+
+# En Windows usamos XInput en vez del backend WGI por defecto. WGI solo
+# entrega lecturas del mando a la ventana en primer plano y se queda callado
+# en procesos de consola, por eso el CLI no recibía ningún botón.
+[target.'cfg(target_os = "windows")'.dependencies]
+gilrs = { version = "0.10", default-features = false, features = ["xinput"] }
+gilrs-core = { version = "0.5.11", default-features = false, features = ["xinput"] }
 
 [features]
 # Permite generar una captura de la GUI con EFRAME_SCREENSHOT_TO=ruta.png

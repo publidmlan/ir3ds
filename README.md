@@ -20,7 +20,7 @@ Ambos comparten el mismo núcleo (`src/lib.rs`): protocolo, entradas y emisor UD
 Hecho por **dmlan**. La interfaz está en **español e inglés** (español por defecto);
 el idioma se cambia en la ventana o con `--lang en` en el CLI.
 
-- Envío en un hilo propio a 250 Hz por defecto (configurable 30..=1000 en la GUI, 1..=1000 en el CLI); la GUI solo repinta para actualizar el estado.
+- Envío en un hilo propio a 60 Hz por defecto (configurable 30..=1000 en la GUI, 1..=1000 en el CLI); la GUI solo repinta para actualizar el estado.
 - Estado compartido con atómicos: sin locks en la ruta de envío.
 - Protocolo completo: botones, circle pad, pantalla táctil, C-stick, ZL/ZR, HOME/POWER.
 - Varias fuentes a la vez: mando > GUI (ratón) > teclado para los analógicos; los botones se combinan.
@@ -34,6 +34,27 @@ el idioma se cambia en la ventana o con `--lang en` en el CLI.
 
 > El cliente no arranca el servicio en la consola: solo envía paquetes a una
 > sesión de Input Redirection ya iniciada.
+
+## Comprobar la conexión y buscar la 3DS
+
+Antes de enviar el primer paquete, la ventana comprueba la IP y el puerto:
+
+- Si el equipo rechaza el puerto (cerrado o inalcanzable), avisa y no conecta.
+- Si no hay respuesta (lo normal en Luma, que no contesta), lo da por disponible
+  y empieza a enviar.
+- En la red local, además, confirma con la tabla ARP que el equipo está encendido.
+
+El botón **🔎 Buscar 3DS** rastrea la red local (`/24`) buscando el puerto indicado
+(por defecto `4950`) y rellena la IP con la primera que encuentre. Si hay varias,
+aparece una lista **IPs encontradas** para elegir. Durante la búsqueda se muestra el
+aviso **Recuerda activar Input Redirection en tu 3DS**.
+
+Como Luma no responde a los paquetes UDP, la búsqueda no puede preguntar “¿está
+abierto?”. Para no listar toda la LAN, descarta los equipos que rechazan el puerto y
+solo muestra los que ARP identifica como **Nintendo** (3DS, Wii U o Switch). Si tu
+3DS no aparece, revisa que esté encendida, en la misma red y con Input Redirection
+activo; también puede ayudar borrar la caché ARP o reiniciar el router si la red usa
+un repetidor con MAC propia.
 
 ## Compilación
 
@@ -66,7 +87,7 @@ cargo run --release --bin ir3ds
 
 Sin argumentos: escribe la IP de la 3DS y pulsa **🟢 Conectar**. El título muestra
 **Por dmlan**. La barra superior tiene puerto, frecuencia (Hz), invertir Y, los
-selectores **Idioma** y **Mando**, y **🔴 Desconectar**. Debajo:
+selectores **Idioma** y **Mando**, **🔴 Desconectar** y **🔎 Buscar 3DS**. Debajo:
 
 - **Circle pad / C-stick**: arrastra el círculo con el ratón. El stick vuelve al centro al soltar (doble clic también lo centra).
 - **Botones**: mantén pulsado con el ratón el botón deseado (A, B, X, Y, L, R, ZL, ZR, START, SELECT, HOME, POWER). Debajo de cada nombre se indica qué botón del mando lo controla según la disposición elegida.
@@ -89,6 +110,10 @@ disposición.
 
 El mando se detecta automáticamente (conecta uno y pulsa un botón). Si ratón y mando
 mueven el mismo analógico, gana el mando; los botones de todas las fuentes se suman.
+
+En **Windows** se usa **XInput**, que funciona también en el CLI y sin que la ventana
+tenga el foco. Si el mando no aparece, comprueba que está encendido y emparejado, y
+ponlo en **modo XInput** si es un 8BitDo, Switch Pro o similar que lo permita.
 
 La casilla **Teclado global (sin foco)** permite seguir usando el teclado aunque otra
 ventana esté delante. El mando ya funciona siempre sin foco; el ratón sí necesita la
@@ -123,7 +148,7 @@ Opciones principales:
 |--------|-------------|
 | `-i, --ip <IP>` | IP o hostname de la 3DS (obligatorio salvo `--dump-map`) |
 | `-p, --port <PORT>` | Puerto UDP, por defecto `4950` |
-| `-r, --rate <HZ>` | Paquetes por segundo, `1..=1000`, por defecto `250` |
+| `-r, --rate <HZ>` | Paquetes por segundo, `1..=1000`, por defecto `60` |
 | `--no-keyboard` / `--no-gamepad` | Desactiva una de las fuentes de entrada |
 | `--touch-x`, `--touch-y` | Punto táctil fijo (por defecto centro: 160,120) |
 | `--invert-y` | Invierte el eje Y de los sticks del mando |
@@ -193,13 +218,17 @@ clásicos **L/R**, **ZL/ZR** y **Select/Start**:
 | Circle pad | Stick izq. | C-stick | Stick der. |
 | Touch on/off | L3 | POWER (largo) | R3 |
 
+**L3** significa pulsar el stick izquierdo hacia dentro, como si fuera un botón. No
+mueve el stick: enciende o apaga el toque en la pantalla táctil.
+
 En cualquiera de las tres disposiciones, HOME también responde a **C**, **Z** y
 **Select + Start**. Es la alternativa para mandos GameSir estilo Xbox cuyo botón
 Guide/Xbox Home el sistema no envía.
 
 En el CLI, el punto táctil es fijo y se configura con `--touch-x` / `--touch-y`; se
 activa y desactiva con Espacio o L3. En la GUI, el ratón mueve el punto libremente
-por la pantalla dibujada.
+por la pantalla dibujada: el toque dura mientras mantienes el botón del ratón
+pulsado, y L3 lo deja encendido o apagado sin tocarlo.
 
 ## Detalles del protocolo
 

@@ -184,6 +184,11 @@ impl InputState {
     }
 
     #[inline]
+    pub fn touch_active(&self) -> bool {
+        self.touch_active.load(Ordering::Relaxed)
+    }
+
+    #[inline]
     pub fn set_touch_pos(&self, pos: (u16, u16)) {
         self.touch_pos
             .store(Self::pack_touch(pos), Ordering::Relaxed);
