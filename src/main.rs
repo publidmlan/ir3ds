@@ -805,14 +805,25 @@ impl Ir3dsApp {
             }
         }
 
+        let dpad_bits = VirtualButton::Up.bit()
+            | VirtualButton::Down.bit()
+            | VirtualButton::Left.bit()
+            | VirtualButton::Right.bit();
+        let mut dpad_pressed = 0u32;
+        if pressed[0] {
+            dpad_pressed |= VirtualButton::Up.bit();
+        }
+        if pressed[1] {
+            dpad_pressed |= VirtualButton::Down.bit();
+        }
+        if pressed[2] {
+            dpad_pressed |= VirtualButton::Left.bit();
+        }
+        if pressed[3] {
+            dpad_pressed |= VirtualButton::Right.bit();
+        }
         self.state
-            .set_button(Source::Gui, VirtualButton::Up, pressed[0]);
-        self.state
-            .set_button(Source::Gui, VirtualButton::Down, pressed[1]);
-        self.state
-            .set_button(Source::Gui, VirtualButton::Left, pressed[2]);
-        self.state
-            .set_button(Source::Gui, VirtualButton::Right, pressed[3]);
+            .set_masked_buttons(Source::Gui, dpad_bits, dpad_pressed);
 
         let painter = ui.painter();
         painter.rect_filled(

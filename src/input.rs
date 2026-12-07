@@ -131,6 +131,27 @@ impl InputState {
         }
     }
 
+    /// Reemplaza todos los botones de un origen de una sola vez. Evita la
+    /// ventana en la que el emisor podría leer un estado a medio reconstruir.
+    #[inline]
+    pub fn set_source_mask(&self, source: Source, mask: u32) {
+        self.buttons[source.index()].store(mask, Ordering::Relaxed);
+    }
+
+    /// Actualiza solo un grupo de bits de un origen, de forma atómica.
+    #[inline]
+    pub fn set_masked_buttons(&self, source: Source, bits: u32, pressed_mask: u32) {
+        let slot = &self.buttons[source.index()];
+        let mut current = slot.load(Ordering::Relaxed);
+        loop {
+            let next = (current & !bits) | (pressed_mask & bits);
+            match slot.compare_exchange_weak(current, next, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => break,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
     #[inline]
     pub fn set_axis(&self, source: Source, axis: Axis, value: i16) {
         let value = value.clamp(-AXIS_MAX, AXIS_MAX);

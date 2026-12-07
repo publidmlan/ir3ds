@@ -13,6 +13,8 @@
 /entregables/raspberry-pi-32/ir3ds
 /entregables/raspberry-pi-32/ir3ds-cli
 /entregables/raspberry-pi-32/*.tar.gz
+/entregables/raspberrypi1/ir3ds-cli
+/entregables/raspberrypi1/*.tar.gz
 
 # Capturas antiguas; se conserva solo la última.
 /gui-preview.png

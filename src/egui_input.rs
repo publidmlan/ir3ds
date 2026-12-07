@@ -48,8 +48,8 @@ fn key_axis(key: Key) -> Option<(Axis, i16)> {
 /// Actualiza el origen `Keyboard` con el estado actual de las teclas.
 /// `text_field_focused` evita que escribir la IP dispare botones.
 pub fn update(state: &InputState, ctx: &Context, enabled: bool, text_field_focused: bool) {
-    state.clear_source(Source::Keyboard);
     if !enabled || text_field_focused {
+        state.clear_source(Source::Keyboard);
         return;
     }
 
@@ -78,9 +78,7 @@ pub fn update(state: &InputState, ctx: &Context, enabled: bool, text_field_focus
                 axes[index] = value;
             }
         }
-        for button in VirtualButton::ALL {
-            state.set_button(Source::Keyboard, button, pressed & button.bit() != 0);
-        }
+        state.set_source_mask(Source::Keyboard, pressed);
 
         state.set_axis(Source::Keyboard, Axis::CpadX, axes[0]);
         state.set_axis(Source::Keyboard, Axis::CpadY, axes[1]);

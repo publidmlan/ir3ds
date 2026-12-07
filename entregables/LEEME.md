@@ -20,7 +20,8 @@ Carpetas:
 - `linux/ir3ds-linux.tar.gz` → los dos programas de Linux con permisos ya puestos.
 - `linux/ir3ds` y `linux/ir3ds-cli` → los mismos archivos sueltos.
 - `raspberry-pi-64/` → para Raspberry Pi con sistema de **64 bits** (Pi 3/4/5 con Raspberry Pi OS 64 bits).
-- `raspberry-pi-32/` → para Raspberry Pi con sistema de **32 bits** (Raspberry Pi OS clásico, Pi 1/2/3/Zero 2 W).
+- `raspberry-pi-32/` → para Raspberry Pi con sistema de **32 bits** (Pi 2/3/Zero 2 W y Raspberry Pi OS 32 bits, ARMv7).
+- `raspberrypi1/` → para **Raspberry Pi 1 / Pi Zero (ARMv6, `armv6l`)**. Incluye `configurar.sh`.
 
 Manuales en esta misma carpeta:
 
@@ -57,7 +58,8 @@ El CLI:
 Elige la carpeta según tu sistema:
 
 - `raspberry-pi-64/ir3ds-pi64.tar.gz` si tu Pi usa **64 bits**.
-- `raspberry-pi-32/ir3ds-pi32.tar.gz` si usa **32 bits**.
+- `raspberry-pi-32/ir3ds-pi32.tar.gz` si usa **32 bits** (ARMv7).
+- `raspberrypi1/ir3ds-pi1.tar.gz` si es **Raspberry Pi 1 o Pi Zero (ARMv6, `armv6l`)**.
 
 Para saberlo, escribe en la Pi:
 
@@ -65,9 +67,9 @@ Para saberlo, escribe en la Pi:
 uname -m
 ```
 
-Si dice `aarch64` → 64 bits. Si dice `armv7l` → 32 bits.
+Si dice `aarch64` → 64 bits. Si dice `armv7l` → 32 bits ARMv7. Si dice `armv6l` → Pi 1/Zero.
 
-Luego, igual que antes:
+### Pi 2/3/4/Zero 2 (64 o 32 bits)
 
 ```bash
 tar xzf ir3ds-pi64.tar.gz     # o ir3ds-pi32.tar.gz
@@ -75,6 +77,23 @@ tar xzf ir3ds-pi64.tar.gz     # o ir3ds-pi32.tar.gz
 ```
 
 Si van sueltos: `chmod +x ir3ds ir3ds-cli`.
+
+### Pi 1 / Pi Zero (ARMv6)
+
+```bash
+tar xzf ir3ds-pi1.tar.gz
+cd raspberrypi1
+chmod +x ir3ds-cli configurar.sh
+./configurar.sh
+```
+
+`configurar.sh` te pregunta la IP de la 3DS, puerto, Hz, mando e idioma, guarda la configuración en `ir3ds-cli.conf` y lanza `ir3ds-cli`. La próxima vez puedes volver a ejecutarlo o editar ese archivo.
+
+En la Pi 1/Zero puede hacer falta instalar:
+
+```bash
+sudo apt install libx11-6 libxtst6
+```
 
 ## Mando e idioma (novedades)
 
